@@ -129,6 +129,46 @@ class TestTaskLoader:
         with pytest.raises(TaskLoaderError):
             _ = load_tasks(tmp_path)
 
+    def test_wrong_type_for_max_steps(self, tmp_path: Path) -> None:
+        yaml_content = """
+id: bad_type_task
+category: test
+difficulty: easy
+description: Bad type test
+prompt: Prompt
+max_steps: "not_a_number"
+checker:
+  type: file_exists
+  params:
+    path: out.txt
+"""
+        yaml_file = tmp_path / "bad_type.yaml"
+        yaml_file.write_text(yaml_content)
+
+        with pytest.raises(TaskLoaderError):
+            load_task(yaml_file)
+
+
+class TestDuplicateTaskIds:
+    def test_duplicate_task_ids_are_allowed(self, tmp_path: Path) -> None:
+        for i in range(2):
+            yaml_file = tmp_path / f"task{i}.yaml"
+            yaml_file.write_text(
+                "id: duplicate_id\n"
+                "category: test\n"
+                "difficulty: easy\n"
+                f"description: Task {i}\n"
+                "prompt: Prompt\n"
+                "checker:\n"
+                "  type: file_exists\n"
+                "  params:\n"
+                f"    path: out{i}.txt\n"
+            )
+
+        tasks = load_tasks(tmp_path)
+        assert len(tasks) == 2
+        assert all(t.id == "duplicate_id" for t in tasks)
+
 
 class TestChecker:
     def test_checker_params_can_be_any(self) -> None:
