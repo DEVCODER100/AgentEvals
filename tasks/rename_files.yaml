@@ -1,0 +1,19 @@
+id: rename_files
+category: file_ops
+difficulty: easy
+description: Rename all .txt files to .md files in the workspace
+prompt: |
+  You are a file-renaming assistant. Your task is to rename all .txt files to .md files in the current directory.
+  List the files first, then rename each .txt file to have a .md extension.
+
+  After you're done, type 'finish' with a summary of what you renamed.
+allowed_tools:
+  - list_dir
+  - run_shell
+  - finish
+max_steps: 5
+timeout_seconds: 30
+checker:
+  type: file_exists
+  params:
+    path: "renamed_complete.txt"

@@ -1,0 +1,18 @@
+id: count_words
+category: data_extraction
+difficulty: easy
+description: Count words in a file and write the count
+prompt: |
+  Read the file input.txt and count how many words it contains.
+  Write a file called word_count.txt with just the number.
+  Then finish with your answer.
+allowed_tools:
+  - read_file
+  - write_file
+  - finish
+max_steps: 3
+timeout_seconds: 20
+checker:
+  type: file_exists
+  params:
+    path: "word_count.txt"

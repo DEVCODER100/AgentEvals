@@ -1,0 +1,18 @@
+id: sort_numbers
+category: file_ops
+difficulty: easy
+description: Sort numbers from a file
+prompt: |
+  Read numbers.txt which contains a list of numbers, one per line.
+  Sort them in ascending order and write the result to sorted.txt.
+  Finish with the smallest and largest numbers you found.
+allowed_tools:
+  - read_file
+  - write_file
+  - finish
+max_steps: 3
+timeout_seconds: 20
+checker:
+  type: file_exists
+  params:
+    path: "sorted.txt"

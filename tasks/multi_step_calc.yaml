@@ -1,0 +1,26 @@
+id: multi_step_calc
+category: reasoning
+difficulty: medium
+description: Multi-step calculation written to file
+prompt: |
+  You are a calculator agent. Perform these calculations in order:
+  1. Calculate the sum of numbers 1 to 100
+  2. Calculate the square root of that sum
+  3. Check if the result is greater than 20
+
+  Write your final answer to results.txt in the format:
+  sum=X
+  sqrt=Y
+  greater_than_20=Z
+
+  Then finish with your conclusion.
+allowed_tools:
+  - run_shell
+  - write_file
+  - finish
+max_steps: 5
+timeout_seconds: 30
+checker:
+  type: file_exists
+  params:
+    path: "results.txt"

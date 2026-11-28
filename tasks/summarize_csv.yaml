@@ -1,0 +1,21 @@
+id: summarize_csv
+category: data_extraction
+difficulty: medium
+description: Read a CSV file and write a summary
+prompt: |
+  You are a data analyst. Read the file data.csv and write a summary.txt file containing:
+  1. The total number of rows (excluding header)
+  2. The sum of the 'value' column
+  3. The average of the 'value' column
+
+  Use the allowed tools to read, calculate, and write your results.
+allowed_tools:
+  - read_file
+  - write_file
+  - finish
+max_steps: 5
+timeout_seconds: 30
+checker:
+  type: file_exists
+  params:
+    path: "summary.txt"

@@ -1,0 +1,19 @@
+id: convert_json
+category: reasoning
+difficulty: hard
+description: Parse JSON, extract nested data, write summary
+prompt: |
+  Read data.json which contains an array of user objects with nested profile information.
+  Extract the email addresses of all users whose status is "active".
+  Write these emails to active_emails.txt, one per line.
+  Finish with the count of active users found.
+allowed_tools:
+  - read_file
+  - write_file
+  - finish
+max_steps: 5
+timeout_seconds: 30
+checker:
+  type: file_exists
+  params:
+    path: "active_emails.txt"
