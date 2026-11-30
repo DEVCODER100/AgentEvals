@@ -1,0 +1,63 @@
+version: '3.8'
+
+services:
+  # Dashboard service
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./data:/app/data
+      - ./tasks:/app/tasks
+      - ./examples:/app/examples
+    environment:
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # Evaluation runner service
+  runner:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - ./data:/app/data
+      - ./tasks:/app/tasks
+      - ./examples:/app/examples
+    environment:
+      - PYTHONUNBUFFERED=1
+    # Override entrypoint for CLI usage
+    entrypoint: ["agenteval"]
+    # Default command shows help
+    command: ["--help"]
+    profiles:
+      - eval
+
+  # Development service with hot reload
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./agenteval:/app/agenteval
+      - ./data:/app/data
+      - ./tasks:/app/tasks
+      - ./examples:/app/examples
+      - ./scripts:/app/scripts
+    environment:
+      - PYTHONUNBUFFERED=1
+    entrypoint: ["streamlit", "run", "agenteval/report/dashboard.py", "--server.port=8501", "--server.address=0.0.0.0", "--server.runOnSave=true"]
+    profiles:
+      - dev
+
+# Optional: Run full evaluation with multiple agents
+# docker compose --profile eval run --rm runner run --agents mock --tasks /app/tasks --trials 5 --out /app/data/results.db --sandbox local

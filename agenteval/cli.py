@@ -4,6 +4,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from agenteval.runner import Runner, RunnerConfig
 from agenteval.tasks import load_tasks
 
 app = typer.Typer(help="AgentEval - Evaluate AI agents on multi-step tasks")
@@ -18,20 +19,77 @@ def version() -> None:
 
 @app.command()
 def run(
-    agents: str = typer.Option("mock", help="Comma-separated list of agents"),
+    agents: str = typer.Option(
+        "mock",
+        help="Comma-separated list of agents (e.g., mock,ollama:llama3,anthropic:claude-3-5-sonnet-20241022,cli:python my_agent.py,http:http://localhost:8080)",
+    ),
     tasks: str = typer.Option("tasks/", help="Path to task directory"),
-    trials: int = typer.Option("1", help="Number of trials per agent-task combo"),
+    trials: int = typer.Option(1, help="Number of trials per agent-task combo"),
     sandbox: str = typer.Option("local", help="Sandbox type (local|docker)"),
     out: str = typer.Option("results.db", help="Output SQLite database"),
+    workers: int = typer.Option(1, help="Number of parallel workers"),
+    max_cost: float = typer.Option(None, help="Maximum estimated cost in USD"),
+    resume: bool = typer.Option(False, help="Resume from previous run"),
+    seed: int = typer.Option(42, help="Base random seed"),
 ) -> None:
     """Run agents on tasks and record results."""
-    print(f"Would run agents '{agents}' on tasks '{tasks}' with {trials} trials")
+    agent_list = [a.strip() for a in agents.split(",")]
+
+    config = RunnerConfig(
+        agents=agent_list,
+        tasks_dir=Path(tasks),
+        trials=trials,
+        sandbox_type=sandbox,
+        out_db=Path(out),
+        workers=workers,
+        max_cost=max_cost,
+        resume=resume,
+        seed=seed,
+    )
+
+    runner = Runner(config)
+    result = runner.run()
+
+    print(f"\nRun {result.run_id} completed:")
+    print(f"  Total trials: {result.total_trials}")
+    print(f"  Completed: {result.completed}")
+    print(f"  Failed: {result.failed}")
+    print(f"  Timeout: {result.timeout}")
+    print(f"  Error: {result.error}")
+    print(f"  Total cost: ${result.total_cost:.6f}")
+    print(f"  Total time: {result.total_time:.2f}s")
 
 
 @app.command()
-def report(db: str = typer.Option("results.db", help="SQLite database path")) -> None:
+def report(
+    db: str = typer.Option("results.db", help="SQLite database path"),
+    run_id: int = typer.Option(None, help="Run ID to generate report for (default: latest)"),
+    format: str = typer.Option("markdown", help="Output format (markdown|html)"),
+    output: str = typer.Option("report.md", help="Output file path"),
+    no_trajectories: bool = typer.Option(False, help="Exclude failed trajectories"),
+) -> None:
     """Generate a report from results."""
-    print(f"Would generate report from {db}")
+    from agenteval.report import generate_report, list_runs
+
+    runs = list_runs(db)
+    if not runs:
+        print("No runs found in database")
+        raise typer.Exit(1)
+
+    target_run_id = run_id
+    if target_run_id is None:
+        target_run_id = runs[0]["id"]
+        print(f"Using latest run: {target_run_id}")
+
+    print(f"Generating {format} report for run {target_run_id}...")
+    generate_report(
+        db_path=db,
+        run_id=target_run_id,
+        output_path=output,
+        format=format,
+        include_trajectories=not no_trajectories,
+    )
+    print(f"Report written to {output}")
 
 
 @app.command()

@@ -25,6 +25,8 @@ class CheckerType(StrEnum):
     FILE_EQUATES = "file_equates"
     REGEX_MATCH = "regex_match"
     COMMAND_EXIT_CODE = "command_exit_code"
+    CSV_EQUALS = "csv_equals"
+    JSON_SCHEMA = "json_schema"
 
 
 class Checker(BaseModel):
