@@ -1,0 +1,25 @@
+id: csv_revenue
+category: data
+difficulty: medium
+description: Total revenue from a CSV
+prompt: |
+  For sales.csv, add up quantity times unit_price over all rows. Write only the total to total.txt.
+  Then finish.
+fixtures:
+- path: sales.csv
+  content: |
+    product,quantity,unit_price
+    pen,3,2
+    book,2,10
+    bag,1,25
+allowed_tools:
+- read_file
+- write_file
+- finish
+max_steps: 6
+timeout_seconds: 60
+checker:
+  type: file_equates
+  params:
+    path: total.txt
+    content: '51'

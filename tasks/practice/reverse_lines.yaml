@@ -1,0 +1,31 @@
+id: reverse_lines
+category: text
+difficulty: easy
+description: Reverse the order of lines
+prompt: |
+  Write the lines of steps.txt in reverse order to reversed.txt, one per line.
+  Then finish.
+fixtures:
+- path: steps.txt
+  content: |
+    plan
+    build
+    test
+    ship
+allowed_tools:
+- read_file
+- write_file
+- finish
+max_steps: 6
+timeout_seconds: 60
+checker:
+  type: file_equates
+  params:
+    path: reversed.txt
+    content: 'ship
+
+      test
+
+      build
+
+      plan'

@@ -1,0 +1,24 @@
+id: order_total
+category: reasoning
+difficulty: hard
+description: Apply a discount rule to an order
+prompt: |
+  Read order.txt. Apply the discount rule to the item sum, then add shipping. Write only the final amount as a whole number to amount.txt.
+  Then finish.
+fixtures:
+- path: order.txt
+  content: |
+    items: 120, 80, 50
+    rule: 10 percent off the sum if the sum is over 200
+    shipping: 15
+allowed_tools:
+- read_file
+- write_file
+- finish
+max_steps: 6
+timeout_seconds: 60
+checker:
+  type: file_equates
+  params:
+    path: amount.txt
+    content: '240'

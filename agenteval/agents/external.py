@@ -73,10 +73,7 @@ class CLIExternalAgent(ExternalAgentBase, Agent):
             "allowed_tools": [t.value for t in task.allowed_tools],
             "max_steps": task.max_steps,
             "timeout_seconds": task.timeout_seconds,
-            "checker": {
-                "type": task.checker.type.value,
-                "params": task.checker.params,
-            },
+            # The checker is deliberately not sent: it holds the expected answers.
         }
 
         sandbox_info = {
@@ -94,7 +91,8 @@ class CLIExternalAgent(ExternalAgentBase, Agent):
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
-            env=env,
+            encoding="utf-8",
+            env={**env, "PYTHONIOENCODING": "utf-8"},
         )
 
         try:
@@ -102,7 +100,7 @@ class CLIExternalAgent(ExternalAgentBase, Agent):
         except subprocess.TimeoutExpired:
             process.kill()
             stdout, stderr = process.communicate()
-            raise RuntimeError(f"External agent timed out after {self._timeout}s")
+            raise RuntimeError(f"External agent timed out after {self._timeout}s") from None
 
         if process.returncode != 0:
             raise RuntimeError(f"External agent exited with code {process.returncode}: {stderr}")
@@ -131,7 +129,7 @@ class CLIExternalAgent(ExternalAgentBase, Agent):
             if data.get("type") == "step":
                 step_data = data.get("step", {})
                 steps.append(Step(**step_data))
-                total_tokens += step_data.get("token_usage", {}).get("total", 0)
+                total_tokens += step_data.get("token_usage", {}).get("total_tokens", 0)
             elif data.get("type") == "finish":
                 final_answer = data.get("answer", "")
 
@@ -195,10 +193,7 @@ class HTTPExternalAgent(ExternalAgentBase, Agent):
             "allowed_tools": [t.value for t in task.allowed_tools],
             "max_steps": task.max_steps,
             "timeout_seconds": task.timeout_seconds,
-            "checker": {
-                "type": task.checker.type.value,
-                "params": task.checker.params,
-            },
+            # The checker is deliberately not sent: it holds the expected answers.
         }
 
         sandbox_info = {
@@ -257,7 +252,7 @@ class HTTPExternalAgent(ExternalAgentBase, Agent):
             if data.get("type") == "step":
                 step_data = data.get("step", {})
                 steps.append(Step(**step_data))
-                total_tokens += step_data.get("token_usage", {}).get("total", 0)
+                total_tokens += step_data.get("token_usage", {}).get("total_tokens", 0)
             elif data.get("type") == "finish":
                 final_answer = data.get("answer", "")
 

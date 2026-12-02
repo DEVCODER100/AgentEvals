@@ -39,6 +39,23 @@ class LocalSandbox(Sandbox):
         self._temp_dir: Path | None = None
         self._start_time: float = 0.0
 
+    def _resolve(self, path: str) -> Path:
+        """Resolve a workspace path, refusing anything that leaves the workspace."""
+        if self._work_dir is None:
+            raise RuntimeError("Sandbox not set up. Call setup() first.")
+        root = self._work_dir.resolve()
+        target = (root / path).resolve()
+        if not target.is_relative_to(root):
+            raise PermissionError(f"Path is outside the sandbox: {path}")
+        return target
+
+    def _safe_env(self) -> dict[str, str]:
+        """Environment for shell commands, without variables that look like secrets."""
+        words = ("KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL")
+        env = {k: v for k, v in os.environ.items() if not any(w in k.upper() for w in words)}
+        env["HOME"] = str(self._work_dir)
+        return env
+
     def setup(self, task: Task) -> None:
         """Set up the sandbox with task fixtures.
 
@@ -56,7 +73,7 @@ class LocalSandbox(Sandbox):
 
         # Write fixture files
         for fixture in task.fixtures:
-            fixture_path = self._work_dir / fixture.path
+            fixture_path = self._resolve(fixture.path)
             fixture_path.parent.mkdir(parents=True, exist_ok=True)
             fixture_path.write_text(fixture.content, encoding="utf-8")
 
@@ -83,7 +100,7 @@ class LocalSandbox(Sandbox):
                 capture_output=True,
                 text=True,
                 timeout=timeout,
-                env={**os.environ, "HOME": str(self._work_dir)},
+                env=self._safe_env(),
             )
             return {
                 "exit_code": result.returncode,
@@ -114,7 +131,7 @@ class LocalSandbox(Sandbox):
         if self._work_dir is None:
             raise RuntimeError("Sandbox not set up. Call setup() first.")
 
-        file_path = self._work_dir / path
+        file_path = self._resolve(path)
         if not file_path.exists():
             raise FileNotFoundError(f"File not found: {path}")
 
@@ -130,7 +147,7 @@ class LocalSandbox(Sandbox):
         if self._work_dir is None:
             raise RuntimeError("Sandbox not set up. Call setup() first.")
 
-        file_path = self._work_dir / path
+        file_path = self._resolve(path)
         file_path.parent.mkdir(parents=True, exist_ok=True)
         file_path.write_text(content, encoding="utf-8")
 
@@ -146,7 +163,7 @@ class LocalSandbox(Sandbox):
         if self._work_dir is None:
             raise RuntimeError("Sandbox not set up. Call setup() first.")
 
-        dir_path = self._work_dir / path
+        dir_path = self._resolve(path)
         if not dir_path.exists():
             return []
 

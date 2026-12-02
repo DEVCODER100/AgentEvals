@@ -25,3 +25,10 @@ env/
 
 # Environment variables
 .env
+
+# Secrets, local databases and generated files
+.env
+!.env.example
+*.db-wal
+*.db-shm
+_to_delete/

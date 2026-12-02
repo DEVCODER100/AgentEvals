@@ -1,0 +1,28 @@
+id: filter_errors
+category: files
+difficulty: easy
+description: Keep only error lines from a log
+prompt: |
+  Copy only the lines of app.log that start with ERROR to errors.txt, keeping their order.
+  Then finish.
+fixtures:
+- path: app.log
+  content: |
+    INFO start
+    ERROR disk full
+    WARN slow
+    ERROR timeout
+    INFO stop
+allowed_tools:
+- read_file
+- write_file
+- finish
+max_steps: 6
+timeout_seconds: 60
+checker:
+  type: file_equates
+  params:
+    path: errors.txt
+    content: 'ERROR disk full
+
+      ERROR timeout'

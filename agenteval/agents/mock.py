@@ -1,6 +1,7 @@
 """Mock agent for testing the pipeline without LLM costs."""
 
 import random
+import shlex
 
 from agenteval.agents.models import Agent, AgentSandbox
 from agenteval.sandbox.base import Sandbox
@@ -93,6 +94,14 @@ class MockAgent(Agent):
                 path = checker.params.get("path", "script.sh")
                 code = checker.params.get("code", 0)
                 sandbox.write_file(path, f"exit {code}")
+
+        elif ToolName.RUN_SHELL.value in sandbox.allowed_tools:
+            # No write_file tool: fall back to the shell for the simple file checkers.
+            checker = task.checker
+            path = str(checker.params.get("path", "output.txt"))
+            if checker.type.value in ("file_exists", "file_contains", "file_equates"):
+                content = str(checker.params.get("content", "done"))
+                sandbox.run_shell(f"echo {shlex.quote(content)} > {shlex.quote(path)}")
 
         sandbox.finish("Task completed successfully")
 

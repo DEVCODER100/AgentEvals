@@ -1,10 +1,12 @@
 """Main runner for AgentEval evaluations."""
 
 import concurrent.futures
+import os
 import shlex
 import sqlite3
 import subprocess
 import time
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,6 +18,7 @@ from agenteval.agents.external import (
 from agenteval.agents.llm_clients import LLMClientConfig, create_llm_client
 from agenteval.agents.models import AgentSandbox
 from agenteval.agents.react import ReActAgent
+from agenteval.graders import DeterministicGrader
 from agenteval.sandbox import Sandbox, create_sandbox
 from agenteval.storage import (
     find_matching_run,
@@ -50,6 +53,7 @@ class RunnerConfig:
     max_cost: float | None = None
     resume: bool = False
     seed: int = 42
+    task_ids: list[str] | None = None  # None means every task in tasks_dir
 
 
 @dataclass
@@ -146,7 +150,10 @@ class Runner:
             # cli:command args
             if not config:
                 raise ValueError("CLI agent requires a command")
-            ext_config = ExternalAgentConfig(type="cli", command=shlex.split(config))
+            command = shlex.split(config.replace("\\", "/") if os.name == "nt" else config)
+            # Name the agent after its script, so reports do not just say "python".
+            script = next((Path(a).parent.name for a in command if a.endswith(".py")), None)
+            ext_config = ExternalAgentConfig(type="cli", command=command, name=script)
             return create_external_agent(ext_config)
 
         elif agent_type == "http":
@@ -191,6 +198,20 @@ class Runner:
                     f"exceeds limit ${self.config.max_cost:.4f}"
                 )
 
+    @property
+    def run_id(self) -> int | None:
+        """Id of the run in progress, so a caller can follow it from another thread."""
+        return self._run_id
+
+    def _selected_tasks(self) -> list[Task]:
+        """Load the task folder, keeping only the chosen ids if any were given."""
+        tasks = load_tasks(self.config.tasks_dir)
+        if self.config.task_ids is not None:
+            tasks = [t for t in tasks if t.id in self.config.task_ids]
+        if not tasks:
+            raise ValueError(f"No tasks found in {self.config.tasks_dir}")
+        return tasks
+
     def run(self) -> RunResult:
         """Execute the full evaluation run."""
         try:
@@ -216,14 +237,9 @@ class Runner:
 
     def _resume_from_existing(self) -> RunResult:
         """Resume from an existing run by finding incomplete trials."""
-        from agenteval.tasks import load_tasks
-
         self._start_time = time.time()
 
-        # Load tasks
-        tasks = load_tasks(self.config.tasks_dir)
-        if not tasks:
-            raise ValueError(f"No tasks found in {self.config.tasks_dir}")
+        tasks = self._selected_tasks()
 
         # Create agents
         agents = []
@@ -264,10 +280,7 @@ class Runner:
 
     def _run_impl(self) -> RunResult:
         """Execute the full evaluation run (implementation)."""
-        # Load tasks
-        tasks = load_tasks(self.config.tasks_dir)
-        if not tasks:
-            raise ValueError(f"No tasks found in {self.config.tasks_dir}")
+        tasks = self._selected_tasks()
 
         # Create agents
         agents = []
@@ -371,7 +384,9 @@ class Runner:
     ) -> None:
         """Execute a single trial with a specific database connection."""
         # Generate seed for this trial
-        trial_seed = self.config.seed + hash((task.id, agent.name, trial_idx)) % 1000000
+        seed_key = f"{task.id}|{agent.name}|{trial_idx}".encode()
+        # crc32, not hash(): hash() of strings changes on every Python start.
+        trial_seed = self.config.seed + zlib.crc32(seed_key) % 1000000
 
         # Insert trial record
         trial_id = insert_trial(
@@ -416,6 +431,10 @@ class Runner:
                     timestamp=step.timestamp,
                 )
 
+            # Grade the final sandbox state. Without this, "completed" only meant
+            # "the agent didn't crash", so wrong answers were counted as passes.
+            grade = DeterministicGrader().grade(task, trajectory, agent_sandbox)
+
             # Calculate actual cost
             actual_cost = self._calculate_trial_cost(agent, trajectory)
             self._total_cost += actual_cost
@@ -430,9 +449,15 @@ class Runner:
                 cost_usd=actual_cost,
             )
 
-            print(
-                f"    Completed: {trajectory.total_tokens} tokens, {trajectory.total_time:.2f}s, ${actual_cost:.6f}"
-            )
+            if grade.passed:
+                print(
+                    f"    Completed: {trajectory.total_tokens} tokens, "
+                    f"{trajectory.total_time:.2f}s, ${actual_cost:.6f}"
+                )
+            else:
+                reason = "; ".join(grade.reasons) or "checker did not pass"
+                update_trial_failed(conn, trial_id, "GradeFailed", reason)
+                print(f"    Failed (GradeFailed): {reason}")
 
         except TimeoutError as e:
             update_trial_timeout(conn, trial_id)
@@ -441,6 +466,12 @@ class Runner:
         except Exception as e:
             # Classify error type
             error_type = type(e).__name__
+            # Keep the steps taken before the crash, so the failure can be diagnosed.
+            saved = conn.execute(
+                "SELECT COUNT(*) FROM trajectory_steps WHERE trial_id = ?", (trial_id,)
+            ).fetchone()[0]
+            for raw_step in [] if saved else agent_sandbox.steps:
+                insert_trajectory_step(conn, trial_id=trial_id, **raw_step)
             update_trial_failed(conn, trial_id, error_type, str(e))
             print(f"    Failed ({error_type}): {e}")
 

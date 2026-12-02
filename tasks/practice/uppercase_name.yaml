@@ -1,0 +1,22 @@
+id: uppercase_name
+category: text
+difficulty: easy
+description: Convert text to upper case
+prompt: |
+  Read name.txt and write the same text in upper case to upper.txt.
+  Then finish.
+fixtures:
+- path: name.txt
+  content: |
+    agent evaluation
+allowed_tools:
+- read_file
+- write_file
+- finish
+max_steps: 6
+timeout_seconds: 60
+checker:
+  type: file_equates
+  params:
+    path: upper.txt
+    content: AGENT EVALUATION

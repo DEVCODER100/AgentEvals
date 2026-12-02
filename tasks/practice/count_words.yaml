@@ -1,0 +1,22 @@
+id: count_words
+category: text
+difficulty: easy
+description: Count the words in a file
+prompt: |
+  Count the words in input.txt. Write only the number to word_count.txt.
+  Then finish.
+fixtures:
+- path: input.txt
+  content: |
+    the quick brown fox jumps over the lazy dog
+allowed_tools:
+- read_file
+- write_file
+- finish
+max_steps: 6
+timeout_seconds: 60
+checker:
+  type: file_equates
+  params:
+    path: word_count.txt
+    content: '9'

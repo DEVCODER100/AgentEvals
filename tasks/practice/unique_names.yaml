@@ -1,0 +1,30 @@
+id: unique_names
+category: files
+difficulty: medium
+description: Remove duplicate names
+prompt: |
+  Remove duplicate lines from names.txt, keeping the first appearance of each. Write the result to unique.txt.
+  Then finish.
+fixtures:
+- path: names.txt
+  content: |
+    asha
+    ben
+    asha
+    chen
+    ben
+allowed_tools:
+- read_file
+- write_file
+- finish
+max_steps: 6
+timeout_seconds: 60
+checker:
+  type: file_equates
+  params:
+    path: unique.txt
+    content: 'asha
+
+      ben
+
+      chen'

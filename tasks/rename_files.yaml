@@ -6,7 +6,8 @@ prompt: |
   You are a file-renaming assistant. Your task is to rename all .txt files to .md files in the current directory.
   List the files first, then rename each .txt file to have a .md extension.
 
-  After you're done, type 'finish' with a summary of what you renamed.
+  When every file is renamed, create an empty marker file named renamed_complete.txt
+  (the checker looks for it), then type 'finish' with a summary of what you renamed.
 allowed_tools:
   - list_dir
   - run_shell

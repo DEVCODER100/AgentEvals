@@ -313,7 +313,7 @@ def compute_agent_metrics(
         )
 
     # Cost per successful task
-    successful_costs = [c for c, s in zip(all_costs, all_successes) if s]
+    successful_costs = [c for c, s in zip(all_costs, all_successes, strict=False) if s]
     cost_per_success = float(np.mean(successful_costs)) if successful_costs else 0.0
 
     return AgentMetrics(

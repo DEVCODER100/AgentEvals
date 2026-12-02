@@ -36,16 +36,12 @@ pip install -e ".[dashboard]"
 
 ### Run a smoke evaluation
 
-```bash
-# Run mock agent on sample tasks (no API keys needed)
-agenteval run --agents mock --tasks tasks/sample --trials 3 --out results.db
-
-# Generate a report
-agenteval report --db results.db --format markdown --output report.md
-
-# View the dashboard
-streamlit run agenteval/report/dashboard.py
+```powershell
+uv sync --extra dev --extra dashboard --extra web
+uv run --no-sync python -m agenteval.cli ui
 ```
+
+This opens a page on `http://127.0.0.1:8000` (your computer only).
 
 ### Using Docker
 

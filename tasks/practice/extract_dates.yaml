@@ -1,0 +1,27 @@
+id: extract_dates
+category: text
+difficulty: medium
+description: Pull dates out of notes
+prompt: |
+  Write every date in notes.txt to dates.txt, one per line, in the order they appear.
+  Then finish.
+fixtures:
+- path: notes.txt
+  content: |
+    Kickoff was 2026-01-12. We slipped.
+    Review on 2026-02-03 and launch 2026-03-30.
+allowed_tools:
+- read_file
+- write_file
+- finish
+max_steps: 6
+timeout_seconds: 60
+checker:
+  type: file_equates
+  params:
+    path: dates.txt
+    content: '2026-01-12
+
+      2026-02-03
+
+      2026-03-30'

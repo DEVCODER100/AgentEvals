@@ -1,0 +1,25 @@
+id: max_temperature
+category: data
+difficulty: easy
+description: Find the highest value
+prompt: |
+  Find the highest temperature in temps.txt. Write only that number to max.txt.
+  Then finish.
+fixtures:
+- path: temps.txt
+  content: |
+    12
+    31
+    8
+    27
+allowed_tools:
+- read_file
+- write_file
+- finish
+max_steps: 6
+timeout_seconds: 60
+checker:
+  type: file_equates
+  params:
+    path: max.txt
+    content: '31'

@@ -161,7 +161,7 @@ class AgentSandbox:
                 {"path": path},
                 obs,
             )
-            raise AgentToolError(ToolName.READ_FILE.value, str(e), e)
+            raise AgentToolError(ToolName.READ_FILE.value, str(e), e) from e
 
     def write_file(self, path: str, content: str) -> None:
         """Write a file to the sandbox."""
@@ -183,7 +183,7 @@ class AgentSandbox:
                 {"path": path, "content": content},
                 obs,
             )
-            raise AgentToolError(ToolName.WRITE_FILE.value, str(e), e)
+            raise AgentToolError(ToolName.WRITE_FILE.value, str(e), e) from e
 
     def list_dir(self, path: str = ".") -> list[str]:
         """List files in a directory."""
@@ -206,7 +206,7 @@ class AgentSandbox:
                 {"path": path},
                 obs,
             )
-            raise AgentToolError(ToolName.LIST_DIR.value, str(e), e)
+            raise AgentToolError(ToolName.LIST_DIR.value, str(e), e) from e
 
     def run_shell(self, command: str, timeout: int | None = None) -> dict[str, Any]:
         """Execute a shell command in the sandbox."""
@@ -231,7 +231,7 @@ class AgentSandbox:
                 {"command": command, "timeout": timeout},
                 obs,
             )
-            raise AgentToolError(ToolName.RUN_SHELL.value, str(e), e)
+            raise AgentToolError(ToolName.RUN_SHELL.value, str(e), e) from e
 
     def finish(self, answer: str) -> None:
         """Finish the task with a final answer."""

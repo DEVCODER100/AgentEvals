@@ -1,0 +1,34 @@
+id: sort_numbers
+category: data
+difficulty: easy
+description: Sort numbers
+prompt: |
+  Sort the numbers in numbers.txt from smallest to largest. Write them to sorted.txt, one per line.
+  Then finish.
+fixtures:
+- path: numbers.txt
+  content: |
+    42
+    7
+    19
+    3
+    25
+allowed_tools:
+- read_file
+- write_file
+- finish
+max_steps: 6
+timeout_seconds: 60
+checker:
+  type: file_equates
+  params:
+    path: sorted.txt
+    content: '3
+
+      7
+
+      19
+
+      25
+
+      42'

@@ -12,14 +12,6 @@ import streamlit as st
 from agenteval.metrics import compute_run_metrics
 from agenteval.storage.queries import get_run_info, get_trial_results, get_trial_trajectory
 
-# Page config
-st.set_page_config(
-    page_title="AgentEval Dashboard",
-    page_icon="📊",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
-
 
 def get_db_connection(db_path: str) -> sqlite3.Connection:
     """Get a database connection."""
@@ -67,8 +59,10 @@ def load_run_data(db_path: str, run_id: int) -> tuple[dict, list, dict]:
     trial_records = get_trial_results(conn, run_id)
     trial_results = []
     for t in trial_records:
+        steps_taken = len(get_trial_trajectory(conn, t.id))
         trial_results.append(
             {
+                "steps_taken": steps_taken,
                 "id": t.id,
                 "run_id": t.run_id,
                 "task_id": t.task_id,
@@ -444,28 +438,30 @@ def render_failed_trajectories(db_path: str, run_id: int) -> None:
     if failure.error_message:
         st.error(f"**Error Message**: {failure.error_message}")
 
-    if failure.trajectory_id:
-        steps = get_trial_trajectory(conn, failure.trajectory_id)
-        if steps:
-            st.subheader("Trajectory Steps")
-            for step in steps:
-                with st.expander(f"Step {step.step_number}: {step.tool_name}"):
-                    st.json(step.tool_input)
-                    if step.observation:
-                        st.text_area("Observation", step.observation, height=100, disabled=True)
-                    if step.token_usage:
-                        st.caption(f"Tokens: {step.token_usage}")
+    # Steps are keyed by trial id (trajectory_id is not populated).
+    steps = get_trial_trajectory(conn, failure.id)
+    if steps:
+        st.subheader("Trajectory Steps")
+        for step in steps:
+            with st.expander(f"Step {step.step_number}: {step.tool_name}"):
+                st.json(step.tool_input)
+                if step.observation:
+                    st.text_area("Observation", step.observation, height=100, disabled=True)
+                if step.token_usage:
+                    st.caption(f"Tokens: {step.token_usage}")
 
     conn.close()
 
 
-def main():
-    """Main dashboard entry point."""
-    st.title("📊 AgentEval Dashboard")
+def render_results(default_db: str = "results.db") -> None:
+    """Render the full results explorer (reused by the all-in-one app).
 
+    Kept separate from ``main`` so the app can embed it without re-calling
+    ``st.set_page_config`` (Streamlit allows that only once per script run).
+    """
     # Sidebar: Database selection
     st.sidebar.header("Database")
-    db_path = st.sidebar.text_input("Database Path", value="results.db")
+    db_path = st.sidebar.text_input("Database Path", value=default_db)
 
     if not Path(db_path).exists():
         st.error(f"Database not found: {db_path}")
@@ -569,6 +565,18 @@ def main():
 
     with tab6:
         render_failed_trajectories(db_path, run_id)
+
+
+def main() -> None:
+    """Standalone dashboard entry point."""
+    st.set_page_config(
+        page_title="AgentEval Dashboard",
+        page_icon="📊",
+        layout="wide",
+        initial_sidebar_state="expanded",
+    )
+    st.title("📊 AgentEval Dashboard")
+    render_results()
 
 
 if __name__ == "__main__":

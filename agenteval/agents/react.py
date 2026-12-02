@@ -164,6 +164,8 @@ class ReActAgent(Agent):
         # Initialize conversation
         messages = [
             {"role": "system", "content": system_prompt},
+            # Chat APIs need at least one user turn; a system prompt alone is rejected.
+            {"role": "user", "content": task.prompt},
         ]
 
         # Filter tools to only allowed ones
@@ -191,18 +193,27 @@ class ReActAgent(Agent):
                 assistant_msg["tool_calls"] = response["tool_calls"]
             messages.append(assistant_msg)
 
+            # A reply without tool calls cannot advance the task; stop instead of looping.
+            if not response["tool_calls"]:
+                break
+
             # Execute tool calls
             for tool_call in response["tool_calls"]:
                 tool_name = tool_call["function"]["name"]
-                tool_args = json.loads(tool_call["function"]["arguments"])
+                tool_args: dict[str, Any] = {}
 
                 try:
+                    # Providers send arguments either as a JSON string or as an object.
+                    raw = tool_call["function"]["arguments"]
+                    tool_args = json.loads(raw) if isinstance(raw, str) else dict(raw)
+                    agent_sandbox._check_tool_allowed(tool_name)
                     result = self._execute_tool(agent_sandbox, tool_name, tool_args)
                     # Add tool result to conversation
                     messages.append(
                         {
                             "role": "tool",
                             "tool_call_id": tool_call["id"],
+                            "name": tool_name,
                             "content": result,
                         }
                     )
@@ -213,6 +224,7 @@ class ReActAgent(Agent):
                         result,
                         token_usage,
                     )
+                    token_usage = {}  # count each model reply once, not once per tool
 
                     # If finish was called, mark as finished
                     if tool_name == ToolName.FINISH.value:
@@ -224,6 +236,7 @@ class ReActAgent(Agent):
                         {
                             "role": "tool",
                             "tool_call_id": tool_call["id"],
+                            "name": tool_name,
                             "content": f"Error: {e}",
                         }
                     )
@@ -233,6 +246,7 @@ class ReActAgent(Agent):
                         f"Error: {e}",
                         token_usage,
                     )
+                    token_usage = {}
 
         total_time = time.time() - start_time
 

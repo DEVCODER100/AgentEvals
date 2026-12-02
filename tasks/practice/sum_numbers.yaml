@@ -1,0 +1,27 @@
+id: sum_numbers
+category: data
+difficulty: easy
+description: Add up numbers from a file
+prompt: |
+  Add the numbers in numbers.txt. Write only the total to sum.txt.
+  Then finish.
+fixtures:
+- path: numbers.txt
+  content: |
+    4
+    8
+    15
+    16
+    23
+    42
+allowed_tools:
+- read_file
+- write_file
+- finish
+max_steps: 6
+timeout_seconds: 60
+checker:
+  type: file_equates
+  params:
+    path: sum.txt
+    content: '108'

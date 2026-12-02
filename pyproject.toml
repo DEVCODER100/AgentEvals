@@ -19,6 +19,10 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
+web = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+]
 dashboard = [
     "streamlit>=1.35.0",
     "plotly>=5.20.0",

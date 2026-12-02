@@ -1,5 +1,6 @@
 """LLM client implementations for Ollama and Anthropic."""
 
+import json
 import os
 from typing import Any
 
@@ -7,6 +8,14 @@ import httpx
 from pydantic import BaseModel, ConfigDict
 
 from agenteval.agents.models import LLMClient
+
+
+def _as_object(arguments: str | dict[str, Any]) -> dict[str, Any]:
+    """Return tool arguments as a dict, whether given as JSON text or as an object."""
+    if isinstance(arguments, str):
+        parsed: dict[str, Any] = json.loads(arguments or "{}")
+        return parsed
+    return arguments
 
 
 class OllamaClient(LLMClient):
@@ -51,7 +60,7 @@ class OllamaClient(LLMClient):
 
         payload: dict[str, Any] = {
             "model": self._model,
-            "messages": messages,
+            "messages": self._convert_messages(messages),
             "stream": False,
             "options": {"temperature": temperature},
         }
@@ -67,6 +76,26 @@ class OllamaClient(LLMClient):
         data = response.json()
 
         return self._parse_response(data)
+
+    def _convert_messages(self, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Convert the agent's history to Ollama format (tool arguments as objects)."""
+        converted = []
+        for msg in messages:
+            item: dict[str, Any] = {"role": msg["role"], "content": msg.get("content", "")}
+            if msg.get("tool_calls"):
+                item["tool_calls"] = [
+                    {
+                        "function": {
+                            "name": tc["function"]["name"],
+                            "arguments": _as_object(tc["function"]["arguments"]),
+                        }
+                    }
+                    for tc in msg["tool_calls"]
+                ]
+            if msg["role"] == "tool" and msg.get("name"):
+                item["tool_name"] = msg["name"]
+            converted.append(item)
+        return converted
 
     def _convert_tools(self, tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Convert OpenAI-style tools to Ollama format."""
@@ -91,13 +120,14 @@ class OllamaClient(LLMClient):
         message = data.get("message", {})
         content = message.get("content", "")
 
-        tool_calls = []
+        tool_calls: list[dict[str, Any]] = []
         if "tool_calls" in message:
             for tc in message["tool_calls"]:
-                if tc.get("type") == "function":
+                # Ollama omits "type" and "id": accept any entry that names a function.
+                if "function" in tc:
                     tool_calls.append(
                         {
-                            "id": tc.get("id", f"call_{tc['function']['name']}"),
+                            "id": tc.get("id") or f"call_{len(tool_calls)}_{id(tc)}",
                             "type": "function",
                             "function": {
                                 "name": tc["function"]["name"],
@@ -107,9 +137,9 @@ class OllamaClient(LLMClient):
                     )
 
         # Ollama provides usage in eval_count and prompt_eval_count
-        usage = data.get("usage", {})
-        input_tokens = usage.get("prompt_eval_count", 0)
-        output_tokens = usage.get("eval_count", 0)
+        counts = data if "prompt_eval_count" in data else data.get("usage", {})
+        input_tokens = counts.get("prompt_eval_count", 0)
+        output_tokens = counts.get("eval_count", 0)
 
         return {
             "content": content,
@@ -190,13 +220,7 @@ class AnthropicClient(LLMClient):
         }
 
         # Convert messages to Anthropic format
-        system_prompt = ""
-        anthropic_messages = []
-        for msg in messages:
-            if msg["role"] == "system":
-                system_prompt = msg["content"]
-            else:
-                anthropic_messages.append({"role": msg["role"], "content": msg["content"]})
+        system_prompt, anthropic_messages = self._convert_messages(messages)
 
         payload: dict[str, Any] = {
             "model": self._model,
@@ -217,6 +241,43 @@ class AnthropicClient(LLMClient):
 
         return self._parse_response(data)
 
+    def _convert_messages(self, messages: list[dict[str, Any]]) -> tuple[str, list[dict[str, Any]]]:
+        """Split out the system prompt and translate tool calls/results to content blocks."""
+        system_prompt = ""
+        converted: list[dict[str, Any]] = []
+        for msg in messages:
+            if msg["role"] == "system":
+                system_prompt = msg["content"]
+            elif msg["role"] == "tool":
+                block = {
+                    "type": "tool_result",
+                    "tool_use_id": msg["tool_call_id"],
+                    "content": msg["content"],
+                }
+                # All results for one assistant turn must share a single user message.
+                last = converted[-1] if converted else None
+                if last and last["role"] == "user" and isinstance(last["content"], list):
+                    last["content"].append(block)
+                else:
+                    converted.append({"role": "user", "content": [block]})
+            elif msg.get("tool_calls"):
+                blocks: list[dict[str, Any]] = []
+                if msg.get("content"):
+                    blocks.append({"type": "text", "text": msg["content"]})
+                blocks.extend(
+                    {
+                        "type": "tool_use",
+                        "id": tc["id"],
+                        "name": tc["function"]["name"],
+                        "input": _as_object(tc["function"]["arguments"]),
+                    }
+                    for tc in msg["tool_calls"]
+                )
+                converted.append({"role": "assistant", "content": blocks})
+            else:
+                converted.append({"role": msg["role"], "content": msg["content"]})
+        return system_prompt, converted
+
     def _convert_tools(self, tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Convert OpenAI-style tools to Anthropic format."""
         anthropic_tools = []
@@ -235,7 +296,7 @@ class AnthropicClient(LLMClient):
     def _parse_response(self, data: dict[str, Any]) -> dict[str, Any]:
         """Parse Anthropic response into standard format."""
         content = ""
-        tool_calls = []
+        tool_calls: list[dict[str, Any]] = []
 
         for block in data.get("content", []):
             if block["type"] == "text":

@@ -288,3 +288,49 @@ class TestRunEvaluation:
             result = run_evaluation(config)
             assert result.run_id == 1
             assert result.completed > 0
+
+
+def test_wrong_answer_is_not_counted_as_pass(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """An agent that finishes without producing the expected output must fail grading.
+
+    Regression test: the runner once marked every non-crashing trial as completed.
+    """
+    import sqlite3
+
+    from agenteval.agents.models import Agent, AgentSandbox
+    from agenteval.runner import Runner, RunnerConfig
+    from agenteval.tasks.models import Task, Trajectory
+
+    class LazyAgent(Agent):
+        @property
+        def name(self) -> str:
+            return "lazy"
+
+        def run(self, task: Task, sandbox: AgentSandbox) -> Trajectory:
+            sandbox.finish("done (but wrote nothing)")
+            return sandbox.build_trajectory(0.0)
+
+    tasks_dir = tmp_path / "tasks"
+    tasks_dir.mkdir()
+    (tasks_dir / "t.yaml").write_text(
+        "id: t\ncategory: c\ndifficulty: easy\ndescription: d\nprompt: p\n"
+        "allowed_tools: [write_file, finish]\n"
+        "checker:\n  type: file_exists\n  params:\n    path: out.txt\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(Runner, "_create_agent", lambda self, spec, seed: LazyAgent())
+    db = tmp_path / "r.db"
+    runner = Runner(RunnerConfig(agents=["lazy"], tasks_dir=tasks_dir, out_db=db))
+    try:
+        result = runner.run()
+    finally:
+        runner.close()
+
+    assert result.completed == 0
+    assert result.failed == 1
+    conn = sqlite3.connect(db)
+    try:
+        error_type = conn.execute("SELECT error_type FROM trials").fetchone()[0]
+    finally:
+        conn.close()
+    assert error_type == "GradeFailed"

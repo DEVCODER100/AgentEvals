@@ -39,6 +39,11 @@ class Grader(ABC):
         pass
 
 
+def _normalise_text(text: str) -> str:
+    """Drop trailing whitespace per line and at the end of the file."""
+    return "\n".join(line.rstrip() for line in str(text).splitlines()).rstrip()
+
+
 class DeterministicGrader(Grader):
     """Grader that uses the task's built-in checker for deterministic evaluation."""
 
@@ -100,7 +105,8 @@ class DeterministicGrader(Grader):
             if sandbox:
                 try:
                     content = sandbox.sandbox.read_file(path)
-                    if content == expected:
+                    # Ignore line-ending and trailing-space differences, not content.
+                    if _normalise_text(content) == _normalise_text(expected):
                         passed = True
                         score = 1.0
                         reasons.append(f"File '{path}' matches expected content exactly")
@@ -238,12 +244,12 @@ class DeterministicGrader(Grader):
             matching_cells = 0
             mismatches = []
 
-            for i, (act_row, exp_row) in enumerate(zip(actual_rows, expected_rows)):
+            for i, (act_row, exp_row) in enumerate(zip(actual_rows, expected_rows, strict=False)):
                 if len(act_row) != len(exp_row):
                     mismatches.append(f"Row {i}: column count mismatch")
                     continue
 
-                for j, (act_cell, exp_cell) in enumerate(zip(act_row, exp_row)):
+                for j, (act_cell, exp_cell) in enumerate(zip(act_row, exp_row, strict=False)):
                     total_cells += 1
                     # Try numeric comparison with tolerance
                     try:
@@ -282,8 +288,7 @@ class DeterministicGrader(Grader):
     def _validate_json_schema(self, data: Any, schema: dict[str, Any]) -> tuple[bool, float, str]:
         """Validate JSON data against a schema."""
         try:
-            import jsonschema
-            from jsonschema import Draft7Validator, validate
+            from jsonschema import Draft7Validator
 
             validator = Draft7Validator(schema)
             errors = list(validator.iter_errors(data))
@@ -411,7 +416,9 @@ class TrajectoryGrader(Grader):
             )
 
         matched = 0
-        for i, (expected, actual) in enumerate(zip(self.expected_steps, actual_steps)):
+        for i, (expected, actual) in enumerate(
+            zip(self.expected_steps, actual_steps, strict=False)
+        ):
             step_passed = True
 
             if "tool_name" in expected and expected["tool_name"] != actual.tool_name:
@@ -1251,7 +1258,7 @@ class CompositeGrader(Grader):
         total_score = 0.0
         all_passed = True
 
-        for grader, weight in zip(self.graders, self.weights):
+        for grader, weight in zip(self.graders, self.weights, strict=False):
             result = grader.grade(task, trajectory, sandbox)
             results.append(result)
             all_reasons.extend(result.reasons)

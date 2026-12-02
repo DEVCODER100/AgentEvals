@@ -48,10 +48,8 @@ class ReportGenerator:
         trial_results = []
         for t in trial_records:
             # Count steps for completed trials
-            steps_taken = 0
-            if t.trajectory_id:
-                step_records = get_trial_trajectory(self.conn, t.trajectory_id)
-                steps_taken = len(step_records)
+            # Steps are keyed by trial id (trajectory_id is not populated).
+            steps_taken = len(get_trial_trajectory(self.conn, t.id))
 
             trial_results.append(
                 {
@@ -131,19 +129,18 @@ class ReportGenerator:
 
                 # Get trajectory steps
                 steps = []
-                if trial.trajectory_id:
-                    step_records = get_trial_trajectory(self.conn, trial.trajectory_id)
-                    for step in step_records:
-                        steps.append(
-                            {
-                                "step_number": step.step_number,
-                                "tool_name": step.tool_name,
-                                "tool_input": step.tool_input,
-                                "observation": step.observation,
-                                "token_usage": step.token_usage,
-                                "timestamp": step.timestamp,
-                            }
-                        )
+                # Steps are keyed by trial id (trajectory_id is not populated).
+                for step in get_trial_trajectory(self.conn, trial.id):
+                    steps.append(
+                        {
+                            "step_number": step.step_number,
+                            "tool_name": step.tool_name,
+                            "tool_input": step.tool_input,
+                            "observation": step.observation,
+                            "token_usage": step.token_usage,
+                            "timestamp": step.timestamp,
+                        }
+                    )
 
                 failed_by_agent[agent].append(
                     {

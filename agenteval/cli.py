@@ -119,5 +119,38 @@ def list_tasks(directory: str = typer.Option("tasks/", help="Path to task direct
     console.print(table)
 
 
+def _require(*modules: str, extra: str) -> None:
+    """Stop with the fix-it command when an optional extra is not installed."""
+    import importlib.util
+
+    if any(importlib.util.find_spec(m) is None for m in modules):
+        print(f"This needs extra packages. Run: uv sync --extra {extra}")
+        raise typer.Exit(1)
+
+
+@app.command()
+def ui(
+    port: int = typer.Option(8000, help="Port on this computer"),
+    db: str = typer.Option("results.db", help="SQLite results database"),
+    tasks: str = typer.Option("tasks", help="Task folder"),
+    browser: bool = typer.Option(True, help="Open the page in your web browser"),
+) -> None:
+    """Open the web app on this computer (needs: uv sync --extra web)."""
+    _require("fastapi", "uvicorn", extra="web")
+    import threading
+    import webbrowser
+
+    import uvicorn
+
+    from agenteval.report.web.server import create_app
+
+    url = f"http://127.0.0.1:{port}"
+    print(f"AgentEval is at {url}  (press Ctrl+C to stop)")
+    if browser:
+        threading.Timer(1.0, webbrowser.open, args=(url,)).start()
+    # Loopback only, on purpose: the page can start commands on this computer.
+    uvicorn.run(create_app(Path(db), Path(tasks)), host="127.0.0.1", port=port)
+
+
 if __name__ == "__main__":
     app()

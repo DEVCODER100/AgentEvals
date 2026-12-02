@@ -1,0 +1,26 @@
+id: active_emails
+category: reasoning
+difficulty: medium
+description: Select active users from JSON
+prompt: |
+  Write the email of every user in users.json whose status is exactly active to active_emails.txt, one per line, in file order.
+  Then finish.
+fixtures:
+- path: users.json
+  content: |
+    [{"email": "a@example.com", "status": "active"},
+     {"email": "b@example.com", "status": "inactive"},
+     {"email": "c@example.com", "status": "active"}]
+allowed_tools:
+- read_file
+- write_file
+- finish
+max_steps: 6
+timeout_seconds: 60
+checker:
+  type: file_equates
+  params:
+    path: active_emails.txt
+    content: 'a@example.com
+
+      c@example.com'
