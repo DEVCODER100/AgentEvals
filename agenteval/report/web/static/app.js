@@ -173,10 +173,12 @@ async function resultsPage(wanted) {
   return [
     el("h1", {}, "Results"), picker,
     el("h2", {}, "In plain words"), card(data.headlines.map((line) => el("p", {}, line))),
-    data.problems.length ? el("h2", {}, "Why trials failed") : null,
-    data.problems.map((p) => card(
+    data.problems.length ? el("h2", {}, "Top failure patterns") : null,
+    data.problems.slice(0, 3).map((p) => card(
       el("strong", { className: "bad" }, `${p.title}: ${p.count}`),
-      el("p", {}, `Tasks: ${p.tasks.join(", ")}`), muted(p.advice))),
+      el("p", {}, `Tasks: ${p.tasks.join(", ")}`),
+      p.common_message ? el("p", {}, `Most common message: ${p.common_message}`) : null,
+      muted(`Suggestion: ${p.advice}`))),
     el("h2", {}, "Scores"),
     card(el("div", { className: "scroll" }, el("table", {},
       el("tr", {}, ["Agent", "Trials passed", "Pass rate", "Tasks passed every time"].map((h) => el("th", {}, h))),
@@ -188,6 +190,43 @@ async function resultsPage(wanted) {
     data.failures.map(failureCard),
     el("p", {}, link(`/api/runs/${run.id}/report`, "Download full report")),
   ];
+}
+
+async function comparePage() {
+  const runs = await api("/api/runs");
+  const title = el("h1", {}, "Compare two runs");
+  if (runs.length < 2) {
+    return [title, empty("Two runs are needed",
+      "Run once, change your agent, run again, then compare.", "#run", "Start a run")];
+  }
+  const picker = (chosen) => el("select", {}, runs.map((r) => el("option",
+    { value: r.id, selected: r.id === chosen },
+    `Run ${r.id}, ${r.started_at.slice(0, 19).replace("T", " ")} UTC`)));
+  const before = picker(runs[1].id);
+  const after = picker(runs[0].id);
+  const points = el("input", { type: "number", min: 0, max: 100, value: 5 });
+  const output = el("div", {});
+  const names = (title, list) => list.length ? el("p", {}, `${title}: ${list.join(", ")}`) : null;
+  async function update() {
+    try {
+      const data = await api(`/api/compare?before=${before.value}&after=${after.value}`
+        + `&threshold=${Number(points.value) / 100}`);
+      output.replaceChildren(
+        card(el("strong", { className: data.passed ? "good" : "bad" },
+          data.passed ? "Gate passed: no drop beyond the limit" : "Gate failed"),
+          data.failures.map((f) => el("p", {}, f))),
+        ...data.agents.map((a, i) => card(el("p", {}, data.sentences[i]),
+          names("Better", a.better), names("Worse", a.worse))));
+    } catch (error) {
+      output.replaceChildren(card(el("p", { className: "bad" }, error.message)));
+    }
+  }
+  [before, after, points].forEach((control) => control.addEventListener("change", update));
+  await update();
+  return [title, card(el("div", { className: "row" },
+    el("label", {}, "Before ", before), el("label", {}, "After ", after),
+    el("label", {}, "Allowed drop (points) ", points))), output,
+    muted("Tasks are matched one by one. A wide 95% range means the result is uncertain.")];
 }
 
 async function tasksPage() {
@@ -204,7 +243,7 @@ async function tasksPage() {
   ])];
 }
 
-const PAGES = { home: homePage, run: runPage, results: resultsPage, tasks: tasksPage };
+const PAGES = { home: homePage, run: runPage, results: resultsPage, compare: comparePage, tasks: tasksPage };
 let latest = 0;
 
 async function show() {

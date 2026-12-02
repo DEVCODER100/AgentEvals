@@ -12,6 +12,7 @@ from agenteval.storage import get_db_connection
 from agenteval.storage.queries import (
     StepRecord,
     TrialRecord,
+    get_grader_results,
     get_trial_results,
     get_trial_trajectory,
 )
@@ -106,6 +107,44 @@ def _agent_summary(name: str, trials: list[TrialRecord]) -> dict[str, Any]:
     }
 
 
+def _add_judge_scores(agents: list[dict[str, Any]], results: list[dict[str, Any]]) -> None:
+    """Average each agent's extra judge score, counting judge errors separately."""
+    for agent in agents:
+        mine = [r for r in results if r["agent"] == agent["agent"]]
+        scores = [r["score"] for r in mine if r["score"] is not None]
+        agent["judge_score"] = sum(scores) / len(scores) if scores else None
+        agent["judge_scored"] = len(scores)
+        agent["judge_errors"] = len(mine) - len(scores)
+
+
+def _judge_lines(agents: list[dict[str, Any]]) -> list[str]:
+    lines = []
+    for a in agents:
+        if a["judge_score"] is not None:
+            lines.append(
+                f"Extra judge score for {a['agent']}: {a['judge_score']:.2f} out of 1 "
+                f"({a['judge_scored']} trials). It does not change pass or fail."
+            )
+        if a["judge_errors"]:
+            lines.append(f"The judge failed on {a['judge_errors']} trials of {a['agent']}.")
+    return lines
+
+
+def _problem_group(kind: str, failures: list[dict[str, Any]]) -> dict[str, Any]:
+    """One failure pattern, with the recorded trials that support it."""
+    mine = [f for f in failures if f["kind"] == kind]
+    messages = Counter(str(f["reason"]) for f in mine if f["reason"])
+    return {
+        "kind": kind,
+        "title": PROBLEMS[kind][0],
+        "advice": PROBLEMS[kind][1],
+        "count": len(mine),
+        "tasks": sorted({f["task"] for f in mine}),
+        "common_message": messages.most_common(1)[0][0] if messages else None,
+        "examples": [f"{f['task']} ({f['agent']}, trial {f['trial']})" for f in mine[:3]],
+    }
+
+
 def _headlines(agents: list[dict[str, Any]], groups: list[dict[str, Any]]) -> list[str]:
     """The few sentences a reader should see first."""
     lines = []
@@ -129,6 +168,7 @@ def build_insights(db_path: str | Path, run_id: int, task_dirs: list[Path]) -> d
     conn = get_db_connection(db_path)
     try:
         trials = get_trial_results(conn, run_id)
+        judged = get_grader_results(conn, run_id)
         tasks = _find_tasks(task_dirs)
         failures: list[dict[str, Any]] = []
         for trial in trials:
@@ -161,20 +201,12 @@ def build_insights(db_path: str | Path, run_id: int, task_dirs: list[Path]) -> d
 
     names = sorted({t.agent_name for t in trials})
     agents = [_agent_summary(n, [t for t in trials if t.agent_name == n]) for n in names]
+    _add_judge_scores(agents, judged)
     counts: Counter[str] = Counter(f["kind"] for f in failures)
-    groups = [
-        {
-            "kind": kind,
-            "title": PROBLEMS[kind][0],
-            "advice": PROBLEMS[kind][1],
-            "count": count,
-            "tasks": sorted({f["task"] for f in failures if f["kind"] == kind}),
-        }
-        for kind, count in counts.most_common()
-    ]
+    groups = [_problem_group(kind, failures) for kind, _ in counts.most_common()]
     return {
         "run_id": run_id,
-        "headlines": _headlines(agents, groups),
+        "headlines": _headlines(agents, groups) + _judge_lines(agents),
         "agents": agents,
         "problems": groups,
         "failures": failures,

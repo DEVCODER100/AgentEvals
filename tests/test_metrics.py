@@ -519,12 +519,14 @@ def test_compute_run_metrics():
     assert "agent_a" in metrics.agents
     assert "agent_b" in metrics.agents
 
-    # Agent A: 6/6 success, pass@1 = 1.0, pass@k: task_1 all 3 pass (1.0), task_2 all 3 pass (1.0) => 1.0
+    # Agent A: 6/6 success, pass@1 = 1.0, pass@k: task_1 all 3 pass (1.0), task_2 all 3 pass (1.0)
+    # => 1.0
     agent_a = metrics.agents["agent_a"]
     assert abs(agent_a.pass_at_1 - 1.0) < 0.001
     assert agent_a.pass_at_k == 1.0
 
-    # Agent B: 3/6 success, pass@1 = 0.5, pass@k: task_1 0/3 pass (0.0), task_2 3/3 pass (1.0) => 0.5
+    # Agent B: 3/6 success, pass@1 = 0.5, pass@k: task_1 0/3 pass (0.0), task_2 3/3 pass (1.0) =>
+    # 0.5
     agent_b = metrics.agents["agent_b"]
     assert agent_b.pass_at_1 == 0.5
     assert agent_b.pass_at_k == 0.5
@@ -659,7 +661,8 @@ def test_cost_per_success():
 
     metrics = compute_agent_metrics("agent_a", trial_results, 3, compute_cis=False)
 
-    # Only task_1 succeeded, average cost of successful trials = (0.001 + 0.0012 + 0.0011) / 3 = 0.0011
+    # Only task_1 succeeded, average cost of successful trials = (0.001 + 0.0012 + 0.0011) / 3 =
+    # 0.0011
     assert abs(metrics.cost_per_success - 0.0011) < 0.0001
 
 

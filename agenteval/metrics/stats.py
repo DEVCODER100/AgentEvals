@@ -100,7 +100,8 @@ def compute_task_metrics(
         category: Task category
         difficulty: Task difficulty
         trial_results: List of trial result dicts with keys:
-            - agent_name, trial_index, success, steps_taken, total_time, total_tokens, cost_usd, error_type
+            - agent_name, trial_index, success, steps_taken, total_time, total_tokens,
+            cost_usd, error_type
         n_trials_per_agent: Number of trials per agent for this task
 
     Returns:

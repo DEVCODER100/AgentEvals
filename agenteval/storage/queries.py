@@ -72,7 +72,8 @@ def insert_run(
     """Insert a new run and return its ID."""
     cursor = conn.execute(
         """
-        INSERT INTO runs (started_at, agent_configs, task_dir, sandbox_type, num_trials, max_cost, git_commit, framework_version, status)
+        INSERT INTO runs (started_at, agent_configs, task_dir, sandbox_type,
+        num_trials, max_cost, git_commit, framework_version, status)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'running')
         """,
         (
@@ -152,7 +153,8 @@ def update_trial_completed(
     conn.execute(
         """
         UPDATE trials
-        SET status = 'completed', finished_at = ?, trajectory_id = ?, total_tokens = ?, total_time = ?, cost_usd = ?
+        SET status = 'completed', finished_at = ?, trajectory_id = ?, total_tokens = ?,
+        total_time = ?, cost_usd = ?
         WHERE id = ?
         """,
         (
@@ -211,7 +213,8 @@ def insert_trajectory_step(
     """Insert a trajectory step."""
     cursor = conn.execute(
         """
-        INSERT INTO trajectory_steps (trial_id, step_number, tool_name, tool_input, observation, token_usage, timestamp)
+        INSERT INTO trajectory_steps (trial_id, step_number, tool_name, tool_input, observation,
+        token_usage, timestamp)
         VALUES (?, ?, ?, ?, ?, ?, ?)
         """,
         (
@@ -227,6 +230,47 @@ def insert_trajectory_step(
     conn.commit()
     assert cursor.lastrowid is not None  # INSERT always sets a rowid
     return cursor.lastrowid
+
+
+def insert_grader_result(
+    conn: sqlite3.Connection,
+    trial_id: int,
+    grader_name: str,
+    passed: bool,
+    score: float | None,
+    details: dict[str, Any],
+) -> None:
+    """Store an extra grader's opinion. It does not change the trial's status."""
+    conn.execute(
+        """
+        INSERT INTO grader_results (trial_id, grader_name, passed, score, details)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (trial_id, grader_name, passed, score, json.dumps(details)),
+    )
+    conn.commit()
+
+
+def get_grader_results(conn: sqlite3.Connection, run_id: int) -> list[dict[str, Any]]:
+    """Extra grader results for every trial of a run."""
+    cursor = conn.execute(
+        """
+        SELECT g.trial_id, t.agent_name, g.grader_name, g.score, g.details
+        FROM grader_results g JOIN trials t ON t.id = g.trial_id
+        WHERE t.run_id = ?
+        """,
+        (run_id,),
+    )
+    return [
+        {
+            "trial_id": row[0],
+            "agent": row[1],
+            "grader": row[2],
+            "score": row[3],
+            "details": json.loads(row[4] or "{}"),
+        }
+        for row in cursor.fetchall()
+    ]
 
 
 def get_completed_trials(

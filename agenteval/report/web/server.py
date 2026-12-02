@@ -20,8 +20,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from agenteval.metrics.compare import compare_runs, describe
 from agenteval.report import generate_report, list_runs
 from agenteval.report.insights import build_insights
+from agenteval.report.web.server_paths import task_folders
 from agenteval.runner import Runner, RunnerConfig
 from agenteval.storage import get_db_connection
 from agenteval.tasks import load_tasks
@@ -48,14 +50,6 @@ class Job:
     runner: Runner | None = None
     state: str = "running"  # running | done | error
     error: str | None = None
-
-
-def task_folders(tasks_root: Path) -> dict[str, Path]:
-    """The task root and its direct subfolders that contain task files."""
-    if not tasks_root.is_dir():
-        return {}
-    candidates = [tasks_root, *sorted(p for p in tasks_root.iterdir() if p.is_dir())]
-    return {("main" if p == tasks_root else p.name): p for p in candidates if any(p.glob("*.yaml"))}
 
 
 def _start_job(job: Job, config: RunnerConfig) -> None:
@@ -178,6 +172,16 @@ def create_app(db_path: Path, tasks_root: Path) -> FastAPI:
         return PlainTextResponse(
             content, headers={"Content-Disposition": f'attachment; filename="{name}"'}
         )
+
+    @app.get("/api/compare")
+    def compare(before: int, after: int, threshold: float = 0.05) -> dict[str, Any]:
+        require_run(before)
+        require_run(after)
+        try:
+            result = compare_runs(db_path, before, db_path, after, threshold)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {**result.to_dict(), "sentences": [describe(a) for a in result.agents]}
 
     @app.post("/api/runs", status_code=202)
     def start(body: RunRequest) -> dict[str, int]:

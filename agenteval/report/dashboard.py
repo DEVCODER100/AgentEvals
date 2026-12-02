@@ -378,9 +378,11 @@ def render_ci_details(metrics):
                 {
                     "Agent": agent.agent_name,
                     "Pass@1": agent.pass_at_1,
-                    "Pass@1 CI": f"[{agent.pass_at_1_ci.ci_lower:.3f}, {agent.pass_at_1_ci.ci_upper:.3f}]",
+                    "Pass@1 CI": f"[{agent.pass_at_1_ci.ci_lower:.3f}, "
+                    f"{agent.pass_at_1_ci.ci_upper:.3f}]",
                     "Pass^k": agent.pass_at_k,
-                    "Pass^k CI": f"[{agent.pass_at_k_ci.ci_lower:.3f}, {agent.pass_at_k_ci.ci_upper:.3f}]"
+                    "Pass^k CI": f"[{agent.pass_at_k_ci.ci_lower:.3f}, "
+                    f"{agent.pass_at_k_ci.ci_upper:.3f}]"
                     if agent.pass_at_k_ci
                     else "N/A",
                 }
@@ -418,7 +420,8 @@ def render_failed_trajectories(db_path: str, run_id: int) -> None:
         "Select Failure",
         range(len(agent_failures)),
         format_func=lambda i: (
-            f"Task: {agent_failures[i].task_id}, Trial: {agent_failures[i].trial_index}, Seed: {agent_failures[i].seed}"
+            f"Task: {agent_failures[i].task_id}, Trial: {agent_failures[i].trial_index}, "
+            f"Seed: {agent_failures[i].seed}"
         ),
         key="failed_trial_select",
     )

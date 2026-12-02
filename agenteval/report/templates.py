@@ -75,7 +75,8 @@ def render_leaderboard_table(metrics: RunMetrics) -> str:
             consistency = "N/A"
 
         lines.append(
-            f"| {agent.agent_name} | {agent.n_tasks} | {agent.n_trials_total} | {pass_at_1} | {pass_at_k} | {cost_per_success} | {avg_time} | {consistency} |"
+            f"| {agent.agent_name} | {agent.n_tasks} | {agent.n_trials_total} | {pass_at_1} | "
+            f"{pass_at_k} | {cost_per_success} | {avg_time} | {consistency} |"
         )
 
     return "\n".join(lines)
@@ -172,7 +173,8 @@ def render_failed_trajectories(failed_trajectories: dict[str, list[dict[str, Any
 
         for i, failure in enumerate(failures):
             lines.append(
-                f"#### Failure {i + 1}: Task `{failure['task_id']}`, Trial {failure['trial_index']} (seed={failure['seed']})"
+                f"#### Failure {i + 1}: Task `{failure['task_id']}`, "
+                f"Trial {failure['trial_index']} (seed={failure['seed']})"
             )
             lines.append("")
             lines.append(f"- **Status**: {failure['status']}")
@@ -264,7 +266,8 @@ def render_ci_details(metrics: RunMetrics) -> str:
     for agent in sorted(metrics.agents.values(), key=lambda a: a.agent_name):
         if agent.pass_at_1_ci:
             lines.append(
-                f"| {agent.agent_name} | {agent.pass_at_1:.3f} | {format_ci(agent.pass_at_1_ci.ci_lower, agent.pass_at_1_ci.ci_upper)} |"
+                f"| {agent.agent_name} | {agent.pass_at_1:.3f} | "
+                f"{format_ci(agent.pass_at_1_ci.ci_lower, agent.pass_at_1_ci.ci_upper)} |"
             )
         else:
             lines.append(f"| {agent.agent_name} | {agent.pass_at_1:.3f} | N/A |")
@@ -277,7 +280,8 @@ def render_ci_details(metrics: RunMetrics) -> str:
     for agent in sorted(metrics.agents.values(), key=lambda a: a.agent_name):
         if agent.pass_at_k_ci:
             lines.append(
-                f"| {agent.agent_name} | {agent.pass_at_k:.3f} | {format_ci(agent.pass_at_k_ci.ci_lower, agent.pass_at_k_ci.ci_upper)} |"
+                f"| {agent.agent_name} | {agent.pass_at_k:.3f} | "
+                f"{format_ci(agent.pass_at_k_ci.ci_lower, agent.pass_at_k_ci.ci_upper)} |"
             )
         else:
             lines.append(f"| {agent.agent_name} | {agent.pass_at_k:.3f} | N/A |")
@@ -317,7 +321,8 @@ def render_markdown_report(
     lines.append(f"- **Trials per Task**: {metrics.n_trials_per_task}")
     lines.append(f"- **Total Trials**: {total_trials}")
     lines.append(
-        f"- **Completed Trials**: {completed_trials} ({completed_trials / total_trials * 100:.1f}% overall)"
+        f"- **Completed Trials**: {completed_trials} "
+        f"({completed_trials / total_trials * 100:.1f}% overall)"
         if total_trials > 0
         else "- **Completed Trials**: 0"
     )
@@ -393,7 +398,8 @@ def render_html_report(
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AgentEval Report - Run {run_info.get("id", "Unknown")}</title>
     <style>
-        body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; max-width: 1000px; margin: 0 auto; padding: 20px; }}
+        body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; 
+        line-height: 1.6; max-width: 1000px; margin: 0 auto; padding: 20px; }}
         table {{ border-collapse: collapse; width: 100%; margin: 1em 0; }}
         th, td {{ border: 1px solid #ddd; padding: 8px; text-align: left; }}
         th {{ background-color: #f5f5f5; }}
@@ -401,7 +407,8 @@ def render_html_report(
         code {{ background: #f4f4f4; padding: 2px 4px; border-radius: 3px; }}
         pre {{ background: #f4f4f4; padding: 1em; border-radius: 5px; overflow-x: auto; }}
         blockquote {{ border-left: 4px solid #ddd; padding-left: 1em; color: #666; }}
-        .warning {{ background: #fff3cd; border: 1px solid #ffc107; padding: 1em; border-radius: 5px; margin: 1em 0; }}
+        .warning {{ background: #fff3cd; border: 1px solid #ffc107; padding: 1em; 
+        border-radius: 5px; margin: 1em 0; }}
         h1, h2, h3, h4 {{ color: #333; }}
         .metadata {{ font-size: 0.9em; color: #666; }}
     </style>
@@ -495,7 +502,8 @@ def render_html_report(
     html += html_content
     html += f"""
     <hr>
-    <p class="metadata">Report generated at {datetime.now().strftime("%Y-%m-%d %H:%M:%S")} by AgentEval</p>
+    <p class="metadata">Report generated at {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+    by AgentEval</p>
 </body>
 </html>"""
 

@@ -215,7 +215,10 @@ class AgentSandbox:
 
         try:
             result = self.sandbox.execute(command, timeout)
-            obs = f"exit_code: {result['exit_code']}\nstdout: {result['stdout']}\nstderr: {result['stderr']}"
+            obs = (
+                f"exit_code: {result['exit_code']}\nstdout: {result['stdout']}"
+                f"\nstderr: {result['stderr']}"
+            )
             if result.get("timed_out"):
                 obs += "\n[TIMED OUT]"
             self._record_step(

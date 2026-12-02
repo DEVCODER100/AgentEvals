@@ -21,7 +21,8 @@ def version() -> None:
 def run(
     agents: str = typer.Option(
         "mock",
-        help="Comma-separated list of agents (e.g., mock,ollama:llama3,anthropic:claude-3-5-sonnet-20241022,cli:python my_agent.py,http:http://localhost:8080)",
+        help="Comma-separated list of agents (e.g., mock,ollama:llama3,"
+            "anthropic:claude-3-5-sonnet-20241022,cli:python my_agent.py,http:http://localhost:8080)",
     ),
     tasks: str = typer.Option("tasks/", help="Path to task directory"),
     trials: int = typer.Option(1, help="Number of trials per agent-task combo"),
@@ -31,6 +32,9 @@ def run(
     max_cost: float = typer.Option(None, help="Maximum estimated cost in USD"),
     resume: bool = typer.Option(False, help="Resume from previous run"),
     seed: int = typer.Option(42, help="Base random seed"),
+    judge: str = typer.Option(
+        None, help="Extra DeepEval score: ollama:<model> or anthropic:<model>"
+    ),
 ) -> None:
     """Run agents on tasks and record results."""
     agent_list = [a.strip() for a in agents.split(",")]
@@ -45,9 +49,14 @@ def run(
         max_cost=max_cost,
         resume=resume,
         seed=seed,
+        judge=judge,
     )
 
-    runner = Runner(config)
+    try:
+        runner = Runner(config)
+    except ValueError as e:
+        print(f"Cannot start: {e}")
+        raise typer.Exit(1) from e
     result = runner.run()
 
     print(f"\nRun {result.run_id} completed:")
@@ -117,6 +126,106 @@ def list_tasks(directory: str = typer.Option("tasks/", help="Path to task direct
         )
 
     console.print(table)
+
+
+@app.command()
+def export_promptfoo(
+    tasks: str = typer.Option("tasks/practice", help="Path to task directory"),
+    provider: str = typer.Option("ollama:chat:llama3", help="promptfoo provider id"),
+    output: str = typer.Option("promptfooconfig.yaml", help="File to write"),
+    force: bool = typer.Option(False, help="Replace the file if it exists"),
+) -> None:
+    """Write a promptfoo config from tasks (text replies only, see the file header)."""
+    from agenteval.report.promptfoo import write_config
+
+    try:
+        count, skipped = write_config(load_tasks(Path(tasks)), provider, Path(output), force)
+    except (ValueError, OSError) as e:
+        print(f"Cannot export: {e}")
+        raise typer.Exit(1) from e
+    print(f"Wrote {count} tests to {output}")
+    for task_id, reason in skipped.items():
+        print(f"  Skipped {task_id}: {reason}")
+
+
+def _run_ids(db: str) -> list[int]:
+    """Run ids in a results file, newest first."""
+    from agenteval.report import list_runs
+
+    if not Path(db).exists():
+        return []
+    return sorted((r["id"] for r in list_runs(db)), reverse=True)
+
+
+@app.command()
+def insights(
+    db: str = typer.Option("results.db", help="SQLite results database"),
+    run_id: int = typer.Option(None, help="Run to explain (default: latest)"),
+    tasks: str = typer.Option("tasks", help="Task folder, used to show expected output"),
+) -> None:
+    """Explain what failed in a run and why, from recorded results only."""
+    from agenteval.report.insights import build_insights
+    from agenteval.report.web.server_paths import task_folders
+
+    ids = _run_ids(db)
+    target = run_id if run_id is not None else (ids[0] if ids else None)
+    if target not in ids:
+        print(f"No such run in {db}")
+        raise typer.Exit(1)
+    data = build_insights(db, target, list(task_folders(Path(tasks)).values()))
+    print(f"Run {target}")
+    for line in data["headlines"]:
+        print(f"  {line}")
+    if data["problems"]:
+        print("\nTop failure patterns")
+    for number, p in enumerate(data["problems"][:3], 1):
+        print(f"{number}. {p['title']}: {p['count']} trials")
+        print(f"   Tasks: {', '.join(p['tasks'])}")
+        if p["common_message"]:
+            print(f"   Most common message: {p['common_message']}")
+        print(f"   Examples: {'; '.join(p['examples'])}")
+        print(f"   Suggestion: {p['advice']}")
+
+
+@app.command()
+def gate(
+    db: str = typer.Option("results.db", help="Database with the new run"),
+    baseline_db: str = typer.Option(None, help="Database with the old run (default: --db)"),
+    before: int = typer.Option(None, help="Old run id (default: the one before --after)"),
+    after: int = typer.Option(None, help="New run id (default: latest)"),
+    threshold: float = typer.Option(0.05, help="Allowed drop, 0.05 means 5 points"),
+) -> None:
+    """Compare two runs. Exit 1 if the new one is worse, 2 if they cannot be compared."""
+    from agenteval.metrics.compare import compare_runs, describe
+
+    old_db = baseline_db or db
+    new_ids = _run_ids(db)
+    new_run = after if after is not None else (new_ids[0] if new_ids else None)
+    old_ids = _run_ids(old_db)
+    if before is None:
+        # In one shared file "before" means the run preceding the new one.
+        if Path(old_db).resolve() == Path(db).resolve() and new_run is not None:
+            old_ids = [i for i in old_ids if i < new_run]
+        before = old_ids[0] if old_ids else None
+    if new_run is None or before is None:
+        print("Cannot compare: two runs are needed")
+        raise typer.Exit(2)
+    try:
+        result = compare_runs(old_db, before, db, new_run, threshold)
+    except ValueError as e:
+        print(f"Cannot compare: {e}")
+        raise typer.Exit(2) from e
+    print(f"Run {before} ({old_db}) -> run {new_run} ({db})")
+    for agent in result.agents:
+        print(describe(agent))
+        if agent.better:
+            print(f"  Better: {', '.join(agent.better)}")
+        if agent.worse:
+            print(f"  Worse: {', '.join(agent.worse)}")
+    for failure in result.failures:
+        print(f"FAIL {failure}")
+    print("GATE PASSED" if result.passed else "GATE FAILED")
+    raise typer.Exit(0 if result.passed else 1)
 
 
 def _require(*modules: str, extra: str) -> None:

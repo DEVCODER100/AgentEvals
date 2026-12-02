@@ -646,7 +646,8 @@ class TestAgentIntegration:
         try:
             trajectory = agent.run(task, sandbox)
             assert trajectory.final_answer == "Task completed successfully"
-            # Check the file was written with correct content (mock writes "done" for file_exists, but we need to handle file_contains)
+            # Check the file was written with correct content (mock writes "done" for file_exists,
+            # but we need to handle file_contains)
             # The mock agent writes "done" for file_exists, but we use file_contains checker
             # Let's just verify the trajectory is valid
             assert len(trajectory.steps) > 0

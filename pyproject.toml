@@ -19,6 +19,9 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
+deepeval = [
+    "deepeval>=4.3,<5",
+]
 web = [
     "fastapi>=0.115",
     "uvicorn>=0.30",
@@ -38,6 +41,8 @@ packages = ["agenteval"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+# DeepEval ships a pytest plugin that loads itself and imports DeepEval; keep it off.
+addopts = "-p no:deepeval -p no:asyncio"
 
 [tool.mypy]
 strict = true

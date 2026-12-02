@@ -22,7 +22,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          pip install -e ".[dev,web,deepeval,dashboard]"
 
       - name: Run ruff
         run: ruff check .
@@ -45,7 +45,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          pip install -e ".[dev,web,deepeval,dashboard]"
 
       - name: Run tests
         run: pytest -v --tb=short
@@ -67,45 +67,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
 
-      - name: Create sample tasks
-        run: |
-          mkdir -p tasks/sample
-          cat > tasks/sample/task1.yaml << 'EOF'
-          id: "sample_task_1"
-          category: "file_ops"
-          difficulty: "easy"
-          description: "Create a file with specific content"
-          setup:
-            files: {}
-          checker:
-            type: "file_exists"
-            params:
-              path: "output.txt"
-          max_steps: 5
-          EOF
-
-          cat > tasks/sample/task2.yaml << 'EOF'
-          id: "sample_task_2"
-          category: "reasoning"
-          difficulty: "medium"
-          description: "Create a JSON file with specific structure"
-          setup:
-            files: {}
-          checker:
-            type: "json_schema"
-            params:
-              schema:
-                type: "object"
-                properties:
-                  result:
-                    type: "number"
-                required: ["result"]
-          max_steps: 10
-          EOF
-
       - name: Run smoke evaluation with MockAgent
         run: |
-          agenteval run --agents mock --tasks tasks/sample --trials 1 --out results.db
+          agenteval run --agents mock --tasks tasks/practice --trials 1 --out results.db
 
       - name: Generate report
         run: |
@@ -119,10 +83,17 @@ jobs:
   regression-gate:
     name: Regression Gate
     runs-on: ubuntu-latest
-    needs: [test, smoke-eval]
+    needs: [test]
     if: github.event_name == 'pull_request'
+    env:
+      AGENT: "cli:python examples/my_agent/agent.py"
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -130,20 +101,35 @@ jobs:
           python-version: "3.12"
           cache: "pip"
 
-      - name: Install dependencies
+      # The baseline is measured with the target branch's own code, not a saved file.
+      - name: Baseline run (target branch)
+        id: baseline
         run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          if [ ! -f base/examples/my_agent/agent.py ] || [ ! -d base/tasks/practice ]; then
+            echo "::notice::The target branch has no practice tasks yet, so there is no baseline."
+            exit 0
+          fi
+          python -m venv /tmp/base-env
+          /tmp/base-env/bin/pip install -q ./base
+          cd base
+          /tmp/base-env/bin/agenteval run --agents "$AGENT" --tasks tasks/practice --out "$GITHUB_WORKSPACE/baseline.db"
+          echo "found=true" >> "$GITHUB_OUTPUT"
 
-      - name: Run regression gate script
+      - name: Run and gate (this pull request)
+        if: steps.baseline.outputs.found == 'true'
         run: |
-          python scripts/regression_gate.py --current results.db --baseline baseline.db --threshold 0.05 || echo "No baseline found, skipping regression check"
+          python -m pip install -q -e .
+          agenteval run --agents "$AGENT" --tasks tasks/practice --out results.db
+          agenteval gate --db results.db --baseline-db baseline.db --threshold 0.05
 
       - name: Upload results as artifact
+        if: always() && steps.baseline.outputs.found == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: evaluation-results
-          path: results.db
+          path: |
+            results.db
+            baseline.db
 
   smoke-eval-windows:
     name: Smoke Evaluation (Windows)
@@ -161,26 +147,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
 
-      - name: Create sample tasks
-        run: |
-          mkdir tasks/sample
-         @"
-          id: ""sample_task_1""
-          category: ""file_ops""
-          difficulty: ""easy""
-          description: ""Create a file with specific content""
-          setup:
-            files: {}
-          checker:
-            type: ""file_exists""
-            params:
-              path: ""output.txt""
-          max_steps: 5
-          "@ | Out-File -FilePath tasks/sample/task1.yaml -Encoding utf8
-
       - name: Run smoke evaluation with MockAgent
         run: |
-          agenteval run --agents mock --tasks tasks/sample --trials 1 --out results.db
+          agenteval run --agents mock --tasks tasks/practice --trials 1 --out results.db
 
       - name: Generate report
         run: |

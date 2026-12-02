@@ -55,7 +55,8 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "properties": {
                     "path": {
                         "type": "string",
-                        "description": "Directory path relative to workspace root. Defaults to root.",
+                        "description": "Directory path relative "
+                        "to workspace root. Defaults to root.",
                     }
                 },
                 "required": ["path"],
@@ -94,7 +95,8 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
 ]
 
 
-SYSTEM_PROMPT_TEMPLATE = """You are an AI agent that solves tasks by reasoning and taking actions in a sandboxed environment.
+SYSTEM_PROMPT_TEMPLATE = """You are an AI agent that solves tasks \
+by reasoning and taking actions in a sandboxed environment.
 
 ## Task
 {task_description}

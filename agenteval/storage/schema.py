@@ -48,7 +48,8 @@ def init_db(db_path: str | Path) -> sqlite3.Connection:
             seed INTEGER NOT NULL,
             started_at TEXT NOT NULL,
             finished_at TEXT,
-            status TEXT NOT NULL DEFAULT 'pending',  -- pending, running, completed, failed, timeout, error
+            -- pending, running, completed, failed, timeout, error
+            status TEXT NOT NULL DEFAULT 'pending',
             trajectory_id INTEGER,
             total_tokens INTEGER,
             total_time REAL,

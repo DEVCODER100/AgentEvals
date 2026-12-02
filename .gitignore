@@ -32,3 +32,4 @@ env/
 *.db-wal
 *.db-shm
 _to_delete/
+.deepeval/

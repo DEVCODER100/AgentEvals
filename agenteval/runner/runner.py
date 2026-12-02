@@ -19,12 +19,14 @@ from agenteval.agents.llm_clients import LLMClientConfig, create_llm_client
 from agenteval.agents.models import AgentSandbox
 from agenteval.agents.react import ReActAgent
 from agenteval.graders import DeterministicGrader
+from agenteval.graders.deepeval_judge import GRADER_NAME, create_judge
 from agenteval.sandbox import Sandbox, create_sandbox
 from agenteval.storage import (
     find_matching_run,
     get_completed_trials,
     get_db_connection,
     init_db,
+    insert_grader_result,
     insert_run,
     insert_trajectory_step,
     insert_trial,
@@ -42,9 +44,10 @@ from agenteval.tasks.models import Trajectory
 class RunnerConfig:
     """Configuration for the runner."""
 
-    agents: list[
-        str
-    ]  # Agent specifications like "mock", "ollama:llama3", "anthropic:claude-3-5-sonnet-20241022", "cli:python my_agent.py", "http:http://localhost:8080"
+    # Agent specifications like "mock", "ollama:llama3",
+    # "anthropic:claude-3-5-sonnet-20241022", "cli:python my_agent.py",
+    # "http:http://localhost:8080"
+    agents: list[str]
     tasks_dir: Path
     trials: int = 1
     sandbox_type: str = "local"
@@ -54,6 +57,7 @@ class RunnerConfig:
     resume: bool = False
     seed: int = 42
     task_ids: list[str] | None = None  # None means every task in tasks_dir
+    judge: str | None = None  # "ollama:<model>" or "anthropic:<model>", extra score only
 
 
 @dataclass
@@ -75,6 +79,8 @@ class Runner:
 
     def __init__(self, config: RunnerConfig):
         self.config = config
+        # Built first, so a bad judge setting fails before any trial runs.
+        self._judge = create_judge(config.judge) if config.judge else None
         self.conn = init_db(config.out_db)
         self._run_id: int | None = None
         self._total_cost = 0.0
@@ -85,7 +91,8 @@ class Runner:
 
     def close(self) -> None:
         """Close the database connection."""
-        if self.conn and not self._closed:
+        # getattr: __init__ may have failed before the connection existed.
+        if getattr(self, "conn", None) and not self._closed:
             self.conn.close()
             self._closed = True
 
@@ -194,7 +201,8 @@ class Runner:
         if self.config.max_cost is not None:
             if self._total_cost + additional_cost > self.config.max_cost:
                 raise RuntimeError(
-                    f"Cost guard triggered: estimated cost ${self._total_cost + additional_cost:.4f} "
+                    f"Cost guard triggered: estimated cost "
+                    f"${self._total_cost + additional_cost:.4f} "
                     f"exceeds limit ${self.config.max_cost:.4f}"
                 )
 
@@ -435,6 +443,8 @@ class Runner:
             # "the agent didn't crash", so wrong answers were counted as passes.
             grade = DeterministicGrader().grade(task, trajectory, agent_sandbox)
 
+            self._record_judge_score(conn, trial_id, task, trajectory, agent_sandbox)
+
             # Calculate actual cost
             actual_cost = self._calculate_trial_cost(agent, trajectory)
             self._total_cost += actual_cost
@@ -480,6 +490,28 @@ class Runner:
                 sandbox.teardown()
             except Exception:
                 pass  # Best effort cleanup
+
+    def _record_judge_score(
+        self,
+        conn: sqlite3.Connection,
+        trial_id: int,
+        task: Task,
+        trajectory: Trajectory,
+        agent_sandbox: AgentSandbox,
+    ) -> None:
+        """Save the judge's extra score. A judge failure never fails the trial."""
+        if self._judge is None:
+            return
+        score: float | None = None
+        passed = False
+        try:
+            result = self._judge.score(task, trajectory, agent_sandbox)
+            score, passed = result.score, result.passed
+            details = {"model": result.model, "reason": result.reason}
+        except Exception as e:  # noqa: BLE001 - the judge is optional
+            details = {"model": self._judge.model_name, "error": f"{type(e).__name__}: {e}"}
+            print(f"    Judge failed: {details['error']}")
+        insert_grader_result(conn, trial_id, GRADER_NAME, passed, score, details)
 
     def _calculate_trial_cost(self, agent: Agent, trajectory: Trajectory) -> float:
         """Calculate actual cost from trajectory token usage."""

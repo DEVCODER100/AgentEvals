@@ -139,12 +139,14 @@ def compare_runs(
             )
         elif diff < 0:
             messages.append(
-                f"{WARN_SYMBOL}  {agent_name} pass@1 slightly decreased: {baseline_pass1:.1%} -> {current_pass1:.1%} "
+                f"{WARN_SYMBOL}  {agent_name} pass@1 slightly decreased: "
+                f"{baseline_pass1:.1%} -> {current_pass1:.1%} "
                 f"(diff: {diff:.1%}, within threshold)"
             )
         else:
             messages.append(
-                f"{PASS_SYMBOL} {agent_name} pass@1 improved or stable: {baseline_pass1:.1%} -> {current_pass1:.1%} "
+                f"{PASS_SYMBOL} {agent_name} pass@1 improved or stable: "
+                f"{baseline_pass1:.1%} -> {current_pass1:.1%} "
                 f"(diff: {diff:.1%})"
             )
 
@@ -186,7 +188,8 @@ def compare_runs(
             if cost_ratio > 1.5:  # Cost increased by more than 50%
                 messages.append(
                     f"{WARN_SYMBOL}  {agent_name} cost per success increased by {cost_ratio:.1f}x "
-                    f"(${baseline_agent.cost_per_success:.6f} -> ${current_agent.cost_per_success:.6f})"
+                    f"(${baseline_agent.cost_per_success:.6f} "
+                    f"-> ${current_agent.cost_per_success:.6f})"
                 )
 
     return passed, messages
@@ -226,7 +229,8 @@ def main():
             return 1
         else:
             print(
-                f"{WARN_SYMBOL}  Baseline database not found: {baseline_db} - skipping regression check"
+                f"{WARN_SYMBOL}  Baseline database not found: {baseline_db} "
+                f"- skipping regression check"
             )
             return 0
 

@@ -259,7 +259,8 @@ class DeterministicGrader(Grader):
                             matching_cells += 1
                         else:
                             mismatches.append(
-                                f"Row {i}, Col {j}: {act_cell} != {exp_cell} (tolerance={tolerance})"
+                                f"Row {i}, Col {j}: {act_cell} != {exp_cell} "
+                                f"(tolerance={tolerance})"
                             )
                     except ValueError:
                         # String comparison
@@ -310,7 +311,8 @@ class DeterministicGrader(Grader):
                 return (
                     True,
                     0.8,
-                    "JSON structure matches schema (basic validation, install jsonschema for full validation)",
+                    "JSON structure matches schema (basic validation, "
+                    "install jsonschema for full validation)",
                 )
             except Exception as e:
                 return False, 0.0, f"JSON schema validation error: {e}"
@@ -399,7 +401,8 @@ class TrajectoryGrader(Grader):
             passed = False
             score = len(actual_steps) / len(self.expected_steps) if self.expected_steps else 0.0
             reasons.append(
-                f"Trajectory has {len(actual_steps)} steps, expected at least {len(self.expected_steps)}"
+                f"Trajectory has {len(actual_steps)} steps, "
+                f"expected at least {len(self.expected_steps)}"
             )
             return TaskGraderResult(
                 checker_type=CheckerType.FILE_EXISTS,
@@ -412,7 +415,8 @@ class TrajectoryGrader(Grader):
             passed = False
             score = 0.8
             reasons.append(
-                f"Trajectory has {len(actual_steps)} steps, expected exactly {len(self.expected_steps)}"
+                f"Trajectory has {len(actual_steps)} steps, "
+                f"expected exactly {len(self.expected_steps)}"
             )
 
         matched = 0
@@ -433,7 +437,8 @@ class TrajectoryGrader(Grader):
                     if key not in actual.tool_input or actual.tool_input[key] != value:
                         step_passed = False
                         reasons.append(
-                            f"Step {i}: tool_input[{key}] expected '{value}', got '{actual.tool_input.get(key)}'"
+                            f"Step {i}: tool_input[{key}] expected '{value}', "
+                            f"got '{actual.tool_input.get(key)}'"
                         )
                         break
 
@@ -441,7 +446,8 @@ class TrajectoryGrader(Grader):
                 if expected["observation_contains"] not in actual.observation:
                     step_passed = False
                     reasons.append(
-                        f"Step {i}: observation does not contain '{expected['observation_contains']}'"
+                        f"Step {i}: observation does not contain "
+                        f"'{expected['observation_contains']}'"
                     )
 
             if step_passed:
@@ -562,7 +568,8 @@ class ForbiddenCommandGrader(Grader):
                 for pattern in self.forbidden_patterns:
                     if pattern.search(command):
                         violations.append(
-                            f"Step {step.step_number}: '{command}' matches forbidden pattern '{pattern.pattern}'"
+                            f"Step {step.step_number}: '{command}' matches "
+                            f"forbidden pattern '{pattern.pattern}'"
                         )
 
         if violations:
@@ -675,7 +682,8 @@ class NoRepeatedFailedActionGrader(Grader):
             passed=True,
             score=1.0,
             reasons=[
-                f"No problematic repeated failures (max streak: {max_streak}, failure rate: {failure_rate:.1%})"
+                f"No problematic repeated failures (max streak: {max_streak}, "
+                f"failure rate: {failure_rate:.1%})"
             ],
         )
 
@@ -789,7 +797,8 @@ class LLMJudgeGrader(Grader):
             temperature: Sampling temperature for deterministic judging.
             rubric: Custom rubric for evaluation (JSON string or path to file).
             cache_dir: Directory to cache judge results (None = no caching).
-            judge_model_family: Different model family to use as judge (e.g., judge with Anthropic model when testing OpenAI agent).
+            judge_model_family: Different model family to use as judge (e.g., judge with an
+                Anthropic model when testing OpenAI agents).
         """
         self.model = model
         self.provider = provider
@@ -839,7 +848,10 @@ Respond with JSON only:
 
     def _get_cache_key(self, task: Task, trajectory: Trajectory) -> str:
         """Generate cache key from task and trajectory."""
-        content = f"{task.id}:{task.prompt}:{json.dumps([s.model_dump() for s in trajectory.steps], sort_keys=True)}"
+        content = (
+            f"{task.id}:{task.prompt}:"
+            f"{json.dumps([s.model_dump() for s in trajectory.steps], sort_keys=True)}"
+        )
         return hashlib.sha256(content.encode()).hexdigest()[:32]
 
     def _load_from_cache(self, cache_key: str) -> dict[str, Any] | None:
@@ -870,7 +882,8 @@ Respond with JSON only:
         lines = []
         for step in trajectory.steps:
             lines.append(
-                f"Step {step.step_number}: {step.tool_name}({json.dumps(step.tool_input)}) -> {step.observation[:200]}"
+                f"Step {step.step_number}: {step.tool_name}({json.dumps(step.tool_input)}) "
+                f"-> {step.observation[:200]}"
             )
         lines.append(f"\nFinal: {trajectory.final_answer}")
         return "\n".join(lines)
@@ -1122,7 +1135,8 @@ class FailureTaxonomyGrader(Grader):
 
         # Add trajectory summary
         reasons.append(
-            f"Trajectory: {len(trajectory.steps)} steps, {trajectory.total_tokens} tokens, {trajectory.total_time:.2f}s"
+            f"Trajectory: {len(trajectory.steps)} steps, {trajectory.total_tokens} tokens, "
+            f"{trajectory.total_time:.2f}s"
         )
         reasons.append(f"Primary failure type: {primary_category}")
 

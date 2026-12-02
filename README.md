@@ -280,16 +280,23 @@ GitHub Actions workflow (`.github/workflows/ci.yml`):
 - Report artifact upload
 - Regression gate on PRs
 
-### Regression Gate
+### Insights and Regression Gate
 
-```bash
-python scripts/regression_gate.py \
-  --current results.db \
-  --baseline baseline.db \
-  --threshold 0.05
+```powershell
+uv run --no-sync python -m agenteval.cli insights --db results.db
 ```
 
-Fails CI if any agent's pass@1 drops more than 5%.
+```powershell
+uv run --no-sync python -m agenteval.cli gate --db results.db --threshold 0.05
+```
+
+`gate` compares the latest run with the one before it (or pick `--before` and `--after`). It exits
+with 1 if any agent's pass rate drops by more than the threshold, or if an agent or task is missing
+from the new run, and with 2 if the runs cannot be compared. The 95% range (paired bootstrap over
+tasks) shows how certain the change is; it does not change pass or fail. Trial pass rates are
+averaged per task first. Comparing runs assumes the task files did not change in between.
+
+On pull requests, CI runs the example agent on the target branch and on the change, then gates them.
 
 ## Documentation
 
@@ -308,3 +315,24 @@ MIT License - see [LICENSE](LICENSE) for details.
 ---
 
 **Note**: Results in this README are from synthetic demo data using the MockAgent. Real evaluation results require running with actual agents and API keys.
+## Optional: DeepEval judge score
+
+An extra 0-1 quality score from a judge model, saved beside the checker result. The task checker alone decides pass or fail.
+
+```powershell
+uv sync --extra dev --extra dashboard --extra web --extra deepeval
+```
+
+```powershell
+uv run --no-sync python -m agenteval.cli run --agents mock --tasks tasks/practice --judge ollama:llama3 --out judged.db
+```
+
+You need a running Ollama model, or `anthropic:<model>` with `ANTHROPIC_API_KEY` set (paid). Judge calls are not counted by `--max-cost`. The judge sees the prompt, input files, produced file and final answer, so with a hosted model that text leaves your computer. AgentEval turns DeepEval telemetry and `.env` loading off unless you set them yourself.
+
+## Optional: export tasks to promptfoo
+
+```powershell
+uv run --no-sync python -m agenteval.cli export-promptfoo --tasks tasks/practice
+```
+
+This writes `promptfooconfig.yaml`. promptfoo checks a model's text reply, not the files an agent creates, so the model is asked to reply with the file content and the two scores are not comparable. Tasks that cannot be translated faithfully are listed as skipped. Running the file needs promptfoo (Node.js) and a model.
